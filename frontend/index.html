@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restorasi Foto Lama</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>🖼️ Restorasi Foto Lama</h1>
+  <p class="lead">Perbaiki foto lama yang berbintik, bergores, atau bernoda: <b>unggah → atur → restorasi → unduh</b>. Foto diproses di memori server dan tidak disimpan.</p>
+
+  <div id="offline" class="alert err" hidden>
+    Server Python belum berjalan. Buka terminal baru di folder proyek lalu jalankan:
+    <code>python server.py</code>, kemudian muat ulang halaman ini.
+  </div>
+
+  <nav class="tabs">
+    <button data-tab="restore" class="on">Restorasi</button>
+    <button data-tab="test">Mode uji</button>
+    <button data-tab="about">Tentang</button>
+  </nav>
+
+  <!-- ===================== RESTORASI ===================== -->
+  <section id="tab-restore" class="panel">
+    <h2>1. Unggah foto</h2>
+    <input type="file" id="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+    <p class="hint">JPG atau PNG, maksimal 5 MB.</p>
+    <div id="upErr" class="alert err" hidden></div>
+
+    <div id="step2" hidden>
+      <div class="stage"><img id="preview" alt="Pratinjau foto"><canvas id="ov"></canvas></div>
+      <p class="hint" id="info"></p>
+
+      <h2>2. Atur perbaikan</h2>
+      <div class="field">
+        <span class="lbl">Tingkat perbaikan</span>
+        <div class="seg" id="level">
+          <label><input type="radio" name="level" value="Ringan"><span>Ringan</span></label>
+          <label><input type="radio" name="level" value="Sedang" checked><span>Sedang</span></label>
+          <label><input type="radio" name="level" value="Kuat"><span>Kuat</span></label>
+        </div>
+        <p class="hint" id="levelHint"></p>
+      </div>
+      <div class="field">
+        <span class="lbl">Algoritma inpainting</span>
+        <div class="seg" id="method">
+          <label><input type="radio" name="method" value="Telea" checked><span>Telea</span></label>
+          <label><input type="radio" name="method" value="Navier-Stokes"><span>Navier-Stokes</span></label>
+        </div>
+      </div>
+      <label class="chk"><input type="checkbox" id="auto" checked> Deteksi otomatis area rusak</label>
+      <label class="chk"><input type="checkbox" id="contrast" checked> Perbaiki kontras ringan</label>
+
+      <details>
+        <summary>Tandai area rusak dengan kuas (opsional)</summary>
+        <label class="chk"><input type="checkbox" id="brushOn"> Aktifkan kuas (gambar langsung di pratinjau di atas)</label>
+        <div class="row">
+          <label>Ukuran kuas <input type="range" id="brush" min="2" max="40" value="10"></label>
+          <button type="button" class="ghost" id="clearBrush">Hapus coretan</button>
+        </div>
+      </details>
+
+      <details>
+        <summary>Mode uji: bandingkan dengan citra referensi (PSNR &amp; SSIM)</summary>
+        <input type="file" id="ref" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+        <p class="hint">Unggah versi bersih foto yang sama. Nilai muncul setelah restorasi.</p>
+      </details>
+
+      <h2>3. Restorasi</h2>
+      <button id="go" class="primary">Restorasi</button>
+      <div id="runErr" class="alert err" hidden></div>
+    </div>
+
+    <div id="result" hidden>
+      <h2>4. Hasil dan unduh</h2>
+      <div class="metrics">
+        <div><small>Waktu proses</small><b id="mTime"></b></div>
+        <div><small>Area diperbaiki</small><b id="mCov"></b></div>
+        <div><small>Ukuran</small><b id="mSize"></b></div>
+      </div>
+      <div id="warn" class="alert warn" hidden></div>
+      <div id="slider" class="slider"></div>
+      <details><summary>Lihat mask area rusak</summary><img id="maskImg" class="maskimg" alt="Mask"></details>
+      <div class="row">
+        <a id="dlPng" class="btn" download="foto_restorasi.png">⬇️ Unduh PNG</a>
+        <a id="dlJpg" class="btn" download="foto_restorasi.jpg">⬇️ Unduh JPG</a>
+      </div>
+      <div id="refBox" hidden>
+        <h3>PSNR &amp; SSIM terhadap referensi</h3>
+        <table id="refTbl"></table>
+      </div>
+
+      <h3>Kuesioner kepuasan <small>(1 = sangat buruk, 5 = sangat baik)</small></h3>
+      <form id="survey">
+        <label>Kejelasan hasil <select name="kejelasan"></select></label>
+        <label>Kemudahan penggunaan <select name="kemudahan"></select></label>
+        <label>Kemiripan dengan foto aslinya <select name="kemiripan"></select></label>
+        <label>Komentar (opsional) <input type="text" name="komentar" maxlength="200"></label>
+        <button class="primary" type="submit">Kirim penilaian</button>
+      </form>
+      <div id="svMsg" class="alert ok" hidden></div>
+    </div>
+  </section>
+
+  <!-- ===================== MODE UJI ===================== -->
+  <section id="tab-test" class="panel" hidden>
+    <p>Unggah <b>citra bersih</b>. Aplikasi menambah kerusakan buatan (noise, goresan, bercak), lalu membandingkan metode usulan dengan baseline memakai PSNR dan SSIM.</p>
+    <input type="file" id="tfiles" accept=".jpg,.jpeg,.png" multiple>
+    <p class="hint">Maksimal 10 citra, masing-masing ≤ 5 MB.</p>
+    <div class="field">
+      <span class="lbl">Tingkat kerusakan &amp; perbaikan</span>
+      <div class="seg">
+        <label><input type="radio" name="tlevel" value="Ringan"><span>Ringan</span></label>
+        <label><input type="radio" name="tlevel" value="Sedang" checked><span>Sedang</span></label>
+        <label><input type="radio" name="tlevel" value="Kuat"><span>Kuat</span></label>
+      </div>
+    </div>
+    <label>Seed acak <input type="number" id="seed" value="42" min="0" max="9999"></label>
+    <div><button id="runTest" class="primary">Jalankan uji</button></div>
+    <div id="tErr" class="alert err" hidden></div>
+    <div id="tOut" hidden>
+      <h3>Rata-rata seluruh citra</h3>
+      <div class="scroll"><table id="tTbl"></table></div>
+      <div id="verdict" class="alert"></div>
+      <h3 id="sampleTitle"></h3>
+      <div id="tSlider" class="slider"></div>
+      <button class="ghost" id="dlCsv">⬇️ Unduh CSV per citra</button>
+    </div>
+    <hr>
+    <h3>Rekap kuesioner kepuasan</h3>
+    <div id="svSum" class="hint">Memuat…</div>
+    <a class="btn" id="svCsv" target="_blank">⬇️ Unduh respons (CSV)</a>
+  </section>
+
+  <!-- ===================== TENTANG ===================== -->
+  <section id="tab-about" class="panel" hidden>
+    <h2>Alur pemrosesan</h2>
+    <p class="flow">Foto → praproses (≤ 2 MP) → median filter → deteksi area rusak (top-hat/black-hat + threshold + morfologi) → mask (+ kuas manual) → inpainting (Telea / Navier-Stokes) → kontras ringan → hasil</p>
+    <table>
+      <tr><th>Tingkat</th><th>Median</th><th>Sensitivitas deteksi</th><th>Radius inpainting</th></tr>
+      <tr><td>Ringan</td><td>3×3</td><td>rendah</td><td>3</td></tr>
+      <tr><td>Sedang</td><td>3×3</td><td>sedang</td><td>4</td></tr>
+      <tr><td>Kuat</td><td>5×5</td><td>tinggi</td><td>5</td></tr>
+    </table>
+    <h2>Batasan</h2>
+    <ul>
+      <li>Cocok untuk kerusakan ringan sampai sedang (noise, goresan tipis, bercak kecil).</li>
+      <li>Area rusak yang luas bisa tampak buram; gunakan kuas dan tingkat yang sesuai.</li>
+      <li>Tidak ada kolorisasi, super-resolution, atau restorasi wajah berbasis deep learning.</li>
+    </ul>
+    <h2>Privasi</h2>
+    <p>Foto hanya diproses di memori server dan tidak disimpan. Hanya skor kuesioner yang ditulis ke file CSV.</p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
